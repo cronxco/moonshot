@@ -1,0 +1,99 @@
+image: registry.cronx.co/cronx/laravel-docker:latest
+
+stages:
+  - build
+  - test
+  - deploy
+
+services:
+  - name: mysql:5.7
+
+variables:
+  MYSQL_ROOT_PASSWORD: root
+  MYSQL_USER: homestead
+  MYSQL_PASSWORD: secret
+  MYSQL_DATABASE: homestead
+  DB_HOST: mysql
+
+composer:
+  stage: build
+  cache:
+    key: ${CI_COMMIT_REF_SLUG}-composer
+    paths:
+      - vendor/
+  script:
+      - cp .env.example .env
+      - composer update --lock --prefer-dist --no-ansi --no-interaction --no-progress --no-scripts
+      - composer install --prefer-dist --no-ansi --no-interaction --no-progress --no-scripts
+      - php artisan key:generate
+  artifacts:
+    expire_in: 1 month
+    paths:
+      - vendor/
+      - .env
+
+# npm:
+#   stage: build
+#   cache:
+#     key: ${CI_COMMIT_REF_SLUG}-npm
+#     paths:
+#       - node_modules/
+#   script:
+#       - npm install
+#       - npm run production
+#   artifacts:
+#     expire_in: 1 month
+#     paths:
+#       - node_modules/
+#       - public/css/
+#       - public/js/
+
+codestyle:
+  stage: test
+  dependencies: []
+  script:
+    - curl -OL https://squizlabs.github.io/PHP_CodeSniffer/phpcs.phar
+    - php phpcs.phar --config-set ignore_warnings_on_exit 1 --standard=PSR2 --extensions=php --ignore=app/Support/helpers.php app
+
+phpunit:
+  stage: test
+  services:
+    - name: mysql:5.7
+  dependencies:
+    - composer
+  script:
+    - wget -O phpunit https://phar.phpunit.de/phpunit-7.phar
+    - chmod +x phpunit
+    - ./phpunit --coverage-text --colors=never
+
+deploy_staging:
+  stage: deploy
+  script:
+    - echo "$CI_COMMIT_REF_NAME"
+    - 'which ssh-agent || ( apt-get update -y && apt-get install openssh-client -y )'
+    - eval $(ssh-agent -s)
+    - ssh-add <(echo "$SSH_PRIVATE_KEY")
+    - mkdir -p ~/.ssh
+    - '[[ -f /.dockerenv ]] && echo -e "Host *\n\tStrictHostKeyChecking no\n\n" > ~/.ssh/config'
+
+    - ~/.composer/vendor/bin/envoy run deploy --env="staging" --commit="$CI_COMMIT_SHA" --branch="$CI_COMMIT_REF_NAME"
+  environment:
+    name: staging
+    url: https://dev.danandwill.com
+
+deploy_production:
+  stage: deploy
+  script:
+    - echo "$CI_COMMIT_REF_NAME"
+    - 'which ssh-agent || ( apt-get update -y && apt-get install openssh-client -y )'
+    - eval $(ssh-agent -s)
+    - ssh-add <(echo "$SSH_PRIVATE_KEY")
+    - mkdir -p ~/.ssh
+    - '[[ -f /.dockerenv ]] && echo -e "Host *\n\tStrictHostKeyChecking no\n\n" > ~/.ssh/config'
+
+    - ~/.composer/vendor/bin/envoy run deploy --env="production" --commit="$CI_COMMIT_SHA" --branch="$CI_COMMIT_REF_NAME"
+  environment:
+    name: production
+    url: https://danandwill.com
+  only:
+    - master

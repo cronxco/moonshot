@@ -1,0 +1,24 @@
+# Environment
+.env
+.env.*
+!.env.example
+
+# Dependencies
+/vendor/
+/node_modules/
+
+# Compiled assets
+/public/hot
+/public/storage
+/public/js/
+/public/css/
+/public/mix-manifest.json
+
+# Laravel internals
+/storage/*.key
+/bootstrap/cache/
+.phpunit.result.cache
+
+# OS noise
+.DS_Store
+Thumbs.db
